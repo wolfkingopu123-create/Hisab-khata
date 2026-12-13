@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<title>হিসাব খাতা</title>
+<meta name="claude:search" content="A Bangla shop ledger app (hisab khata) with a bottom menu: money accounts for bKash, Nagad, Rocket, Upay and cash with balances; a baki khata for credit owed and due; a stock list where you add photos and get items in serial order; and an Excel tab to copy each sheet as a table. Mobile friendly, saved in the browser. It does not move real money.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f2f5f7;--card:#fff;--txt:#17202a;--mut:#6b7783;--in:#0a8f4d;--out:#d33a3a;--bd:#dfe5ea;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1418;--card:#1a2127;--txt:#eaf0f4;--mut:#93a0ab;--bd:#2b343c}}
+:root[data-theme="dark"]{--bg:#0f1418;--card:#1a2127;--txt:#eaf0f4;--mut:#93a0ab;--bd:#2b343c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,sans-serif;padding:14px 14px 90px;max-width:520px;margin:0 auto}
+h1{font-size:20px;margin:6px 0 12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px;margin-bottom:12px}
+.tot{font-size:30px;font-weight:800}
+.mut{color:var(--mut);font-size:13px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.w{border-radius:12px;padding:10px;color:#fff}
+.w b{display:block;font-size:18px;margin-top:2px}
+.row{display:flex;gap:8px;margin-bottom:8px}
+.chip{flex:1;text-align:center;padding:9px 4px;border-radius:10px;border:2px solid var(--bd);font-weight:700;font-size:14px;background:var(--card);color:var(--txt)}
+.chip.on{border-color:currentColor}
+input,textarea{width:100%;padding:12px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--txt);font-size:16px;margin-bottom:8px;font-family:inherit}
+textarea{height:110px;font-size:12px}
+.go{width:100%;padding:13px;border:0;border-radius:10px;background:var(--in);color:#fff;font-size:16px;font-weight:800;margin-bottom:8px;display:block;text-align:center}
+.tx{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--bd)}
+.tx:last-child{border:0}
+.tx>div{flex:1;min-width:0}
+.tx small{color:var(--mut);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.del{border:0;background:none;font-size:18px;color:var(--mut);padding:6px}
+.sm{border:1px solid var(--bd);background:var(--card);color:var(--txt);border-radius:8px;padding:6px 10px;font-weight:700}
+.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom,0px)}
+.tabs div{flex:1;text-align:center;padding:10px 2px;font-size:12px;color:var(--mut);font-weight:700}
+.tabs div span{display:block;font-size:20px}
+.tabs div.on{color:var(--in)}
+.th{width:48px;height:48px;border-radius:8px;object-fit:cover;background:var(--bd)}
+.nm{margin:0;padding:6px 8px;font-size:15px}
+#msg{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:8px 14px;border-radius:10px;font-size:14px;display:none;z-index:9}
+</style>
+</head>
+<body>
+<h1 id="ttl"></h1>
+<div id="main"></div>
+<div id="msg"></div>
+<div class="tabs" id="tabs"></div>
+<script>
+const WS=[['bkash','বিকাশ','#e2136e'],['nagad','নগদ','#f6921e'],['rocket','রকেট','#8c3494'],['upay','উপায়','#0a9d58'],['cash','ক্যাশ','#5f7685']];
+const TABS=[['h','💰','হিসাব'],['b','📕','বাকির খাতা'],['s','📦','স্টক'],['x','📊','এক্সেল']];
+const ld=k=>{try{return JSON.parse(localStorage.getItem(k)||'[]')}catch(e){return[]}};
+let tab='h',tx=ld('hk_tx'),bk=ld('hk_bk'),st=ld('hk_st'),type='in',wal='bkash',bt='pabo';
+const $=id=>document.getElementById(id);
+const bn=n=>n.toLocaleString('bn-BD',{maximumFractionDigits:2});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function msg(t){const m=$('msg');m.textContent=t;m.style.display='block';clearTimeout(msg.t);msg.t=setTimeout(()=>m.style.display='none',2200)}
+function sv(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){msg('সেভ হয়নি, জায়গা শেষ। কিছু ছবি মুছো।')}}
+const today=()=>new Date().toLocaleDateString('bn-BD');
+const bal=k=>tx.filter(t=>t.w===k).reduce((s,t)=>s+(t.t==='in'?t.a:-t.a),0);
+const wn=k=>WS.find(w=>w[0]===k);
+function vH(){
+ return '<div class="card"><div class="mut">মোট ব্যালান্স</div><div class="tot">৳ '+bn(WS.reduce((s,w)=>s+bal(w[0]),0))+'</div></div>'
+ +'<div class="grid">'+WS.map(w=>'<div class="w" style="background:'+w[2]+'">'+w[1]+'<b>৳ '+bn(bal(w[0]))+'</b></div>').join('')+'</div>'
+ +'<div class="card" style="margin-top:12px"><div class="row">'+[['in','➕ আয় / জমা','var(--in)'],['out','➖ খরচ / পাঠালাম','var(--out)']].map(x=>'<div class="chip'+(type===x[0]?' on':'')+'" data-t="'+x[0]+'" style="color:'+x[2]+'">'+x[1]+'</div>').join('')+'</div>'
+ +'<div class="row" style="flex-wrap:wrap">'+WS.map(w=>'<div class="chip'+(wal===w[0]?' on':'')+'" data-w="'+w[0]+'" style="color:'+w[2]+';min-width:30%">'+w[1]+'</div>').join('')+'</div>'
+ +'<input id="amt" type="number" inputmode="decimal" placeholder="টাকার পরিমাণ"><input id="note" placeholder="কার সাথে / কী জন্য (ঐচ্ছিক)"><div class="go" data-a="addh">যোগ করো</div></div>'
+ +'<div class="card"><b>লেনদেনের তালিকা</b>'+(tx.length?tx.slice().reverse().map(t=>{const w=wn(t.w);return '<div class="tx"><div><b style="color:'+w[2]+'">'+w[1]+'</b><small>'+esc(t.n||'—')+' · '+t.d+'</small></div><b style="color:var(--'+t.t+')">'+(t.t==='in'?'+':'−')+bn(t.a)+'</b><button class="del" data-a="delh" data-i="'+t.id+'">🗑</button></div>'}).join(''):'<p class="mut">এখনো কোনো লেনদেন নাই।</p>')+'</div>';
+}
+function vB(){
+ const p=bk.filter(x=>x.t==='pabo').reduce((s,x)=>s+x.a,0),d=bk.filter(x=>x.t==='dibo').reduce((s,x)=>s+x.a,0);
+ return '<div class="grid"><div class="w" style="background:var(--in)">আমি পাবো<b>৳ '+bn(p)+'</b></div><div class="w" style="background:var(--out)">আমি দেবো<b>৳ '+bn(d)+'</b></div></div>'
+ +'<div class="card" style="margin-top:12px"><div class="row">'+[['pabo','আমি পাবো','var(--in)'],['dibo','আমি দেবো','var(--out)']].map(x=>'<div class="chip'+(bt===x[0]?' on':'')+'" data-bt="'+x[0]+'" style="color:'+x[2]+'">'+x[1]+'</div>').join('')+'</div>'
+ +'<input id="bn" placeholder="কার নাম"><input id="ba" type="number" inputmode="decimal" placeholder="টাকা"><input id="bo" placeholder="নোট (ঐচ্ছিক)"><div class="go" data-a="addb">বাকি লেখো</div></div>'
+ +'<div class="card"><b>বাকির তালিকা</b>'+(bk.length?bk.slice().reverse().map(x=>'<div class="tx"><div><b>'+esc(x.n)+'</b><small>'+esc(x.o||'—')+' · '+x.d+'</small></div><b style="color:var(--'+(x.t==='pabo'?'in':'out')+')">৳ '+bn(x.a)+'</b><button class="sm" data-a="delb" data-i="'+x.id+'">মিটেছে</button></div>').join(''):'<p class="mut">কোনো বাকি নাই।</p>')+'</div>';
+}
+function vS(){
+ return '<div class="card"><label class="go" style="margin:0 0 8px">📷 ছবি তুলো / বাছাই করো<input id="ph" type="file" accept="image/*" multiple hidden></label><div class="mut">একসাথে অনেক ছবি নিলে সিরিয়াল ধরে যোগ হবে। নাম আর সংখ্যা নিচে লিখে দাও।</div></div>'
+ +'<div class="card"><b>স্টক ('+bn(st.length)+' আইটেম)</b>'+(st.length?st.map((x,i)=>'<div class="tx"><b>'+bn(i+1)+'.</b>'+(x.img?'<img class="th" src="'+x.img+'" alt="">':'<div class="th"></div>')+'<div><input class="nm" data-nm="'+x.id+'" value="'+esc(x.n)+'" placeholder="নাম" style="margin:0 0 4px"><div class="row" style="margin:0;align-items:center"><button class="sm" data-a="mn" data-i="'+x.id+'">−</button><b>'+bn(x.q)+'</b><button class="sm" data-a="pl" data-i="'+x.id+'">+</button></div></div><button class="del" data-a="dels" data-i="'+x.id+'">🗑</button></div>').join(''):'<p class="mut">স্টক খালি। ছবি তুলে যোগ করো।</p>')+'</div>';
+}
+const TSV={
+ h:()=>['তারিখ\tওয়ালেট\tধরন\tটাকা\tনোট'].concat(tx.map(t=>[t.d,wn(t.w)[1],t.t==='in'?'আয়':'খরচ',t.a,t.n].join('\t'))).join('\n'),
+ b:()=>['তারিখ\tনাম\tধরন\tটাকা\tনোট'].concat(bk.map(x=>[x.d,x.n,x.t==='pabo'?'পাবো':'দেবো',x.a,x.o].join('\t'))).join('\n'),
+ s:()=>['ক্রম\tনাম\tসংখ্যা'].concat(st.map((x,i)=>[i+1,x.n,x.q].join('\t'))).join('\n')};
+function vX(){
+ return [['h','💰 হিসাব'],['b','📕 বাকির খাতা'],['s','📦 স্টক']].map(x=>'<div class="card"><b>'+x[1]+' শিট</b><textarea readonly id="t_'+x[0]+'">'+esc(TSV[x[0]]())+'</textarea><div class="go" data-a="cp" data-k="'+x[0]+'">কপি করো</div></div>').join('')
+ +'<p class="mut">কপি করে Excel বা Google Sheets-এ পেস্ট করলে আলাদা আলাদা কলামে বসবে। প্রতিটা শিট আলাদা শিটে পেস্ট করো।</p>';
+}
+function render(){
+ $('ttl').textContent={h:'💰 হিসাব',b:'📕 বাকির খাতা',s:'📦 স্টক',x:'📊 এক্সেল'}[tab];
+ $('main').innerHTML={h:vH,b:vB,s:vS,x:vX}[tab]();
+ $('tabs').innerHTML=TABS.map(t=>'<div class="'+(tab===t[0]?'on':'')+'" data-tab="'+t[0]+'"><span>'+t[1]+'</span>'+t[2]+'</div>').join('');
+}
+function shrink(f){return new Promise(r=>{const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const s=Math.min(1,240/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);r(c.toDataURL('image/jpeg',.6))};im.onerror=()=>r('');im.src=fr.result};fr.onerror=()=>r('');fr.readAsDataURL(f)})}
+document.addEventListener('change',async e=>{
+ if(e.target.id==='ph'){const fs=[...e.target.files];for(const f of fs){const img=await shrink(f);st.push({id:Date.now()+Math.random(),n:'আইটেম '+(st.length+1),q:1,img})}sv('hk_st',st);render();msg(fs.length+'টা ছবি যোগ হইছে')}
+ else if(e.target.dataset.nm){const x=st.find(s=>s.id==e.target.dataset.nm);if(x){x.n=e.target.value;sv('hk_st',st)}}
+});
+function copy(k){const t=TSV[k]();const ok=()=>msg('কপি হইছে, এখন Excel-এ পেস্ট করো');
+ const fb=()=>{const a=$('t_'+k);a.select();try{document.execCommand('copy')?ok():msg('লেখা চেপে ধরে কপি করো')}catch(e){msg('লেখা চেপে ধরে কপি করো')}};
+ navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(t).then(ok,fb):fb()}
+document.addEventListener('click',e=>{
+ const c=e.target.closest('[data-tab],[data-t],[data-w],[data-bt],[data-a]');if(!c)return;const d=c.dataset,i=d.i;
+ if(d.tab)tab=d.tab;
+ if(d.t)type=d.t;if(d.w)wal=d.w;if(d.bt)bt=d.bt;
+ if(d.a==='addh'){const a=parseFloat($('amt').value);if(!(a>0)){$('amt').focus();return}tx.push({id:Date.now(),t:type,w:wal,a,n:$('note').value.trim(),d:today()});sv('hk_tx',tx)}
+ if(d.a==='delh'){tx=tx.filter(t=>t.id!=i);sv('hk_tx',tx)}
+ if(d.a==='addb'){const a=parseFloat($('ba').value),n=$('bn').value.trim();if(!n||!(a>0)){(n?$('ba'):$('bn')).focus();return}bk.push({id:Date.now(),t:bt,n,a,o:$('bo').value.trim(),d:today()});sv('hk_bk',bk)}
+ if(d.a==='delb'){bk=bk.filter(x=>x.id!=i);sv('hk_bk',bk)}
+ if(d.a==='dels'){st=st.filter(x=>x.id!=i);sv('hk_st',st)}
+ if(d.a==='pl'||d.a==='mn'){const x=st.find(s=>s.id==i);if(x){x.q=Math.max(0,x.q+(d.a==='pl'?1:-1));sv('hk_st',st)}}
+ if(d.a==='cp'){copy(d.k);return}
+ render()});
+render();
+</script>
+</body>
+</html>
